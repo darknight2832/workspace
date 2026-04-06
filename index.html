@@ -1,0 +1,647 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Opportunity Intelligence Hub</title>
+    <meta
+      name="description"
+      content="Analyze, manage, and visualize business opportunities from Excel data."
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div id="authScreen" class="auth-screen">
+      <div class="auth-panel">
+        <h2>Mindbridge Opportunity Portal</h2>
+        <p class="muted">Sign in to continue with role-based workflow access.</p>
+
+        <form id="loginForm" class="auth-form">
+          <div class="form-field">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" type="email" autocomplete="username" required />
+          </div>
+          <div class="form-field">
+            <label for="loginPassword">Password</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required />
+          </div>
+          <button id="loginBtn" class="btn btn-primary" type="submit">Login</button>
+        </form>
+
+        <p id="loginHintText" class="muted auth-hint">
+          Default super-admin email: <strong>mindbridge.management@mbi.com</strong>
+          <button
+            id="revealDefaultPasswordBtn"
+            class="btn btn-ghost auth-reveal-btn"
+            type="button"
+            aria-expanded="false"
+          >
+            Show password
+          </button>
+          <span id="defaultPasswordHint" class="inline-pill hidden" aria-live="polite">
+            Password: <strong id="defaultPasswordValue"></strong>
+          </span>
+        </p>
+      </div>
+    </div>
+
+    <div id="appShell" class="app-shell hidden">
+      <header class="topbar">
+        <div class="brand-wrap">
+          <div class="brand-icon" aria-hidden="true">📈</div>
+          <div>
+            <h1 id="appTitle" class="app-title" spellcheck="false">Opportunity Intelligence Hub</h1>
+            <p id="lastUpdatedLabel" class="muted">No data loaded yet</p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <label id="importFileLabel" for="fileInput" class="btn btn-secondary focus-optional">Import Excel/CSV</label>
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" hidden />
+
+          <label
+            for="importDataOnlyToggle"
+            id="importDataOnlyToggleLabel"
+            class="import-mode-toggle focus-optional"
+            title="Treat first row as data (do not use it as headers)"
+          >
+            <input id="importDataOnlyToggle" type="checkbox" aria-label="Import as data only" />
+            Data-only import
+          </label>
+
+          <label class="visually-hidden" for="sheetSelect">Select worksheet</label>
+          <select id="sheetSelect" class="topbar-select focus-optional" aria-label="Select worksheet" disabled>
+            <option value="__ALL__">All sheets</option>
+          </select>
+
+          <label class="visually-hidden" for="currencySelect">Select currency</label>
+          <select id="currencySelect" class="topbar-select focus-optional" aria-label="Select currency">
+            <option value="INR">INR ₹</option>
+            <option value="USD">USD $</option>
+            <option value="EUR">EUR €</option>
+            <option value="GBP">GBP £</option>
+            <option value="AED">AED د.إ</option>
+          </select>
+
+          <label class="visually-hidden" for="themeSelect">Select app theme</label>
+          <select id="themeSelect" class="topbar-select" aria-label="Select app theme">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+            <option value="midnight">Midnight</option>
+            <option value="emerald">Emerald</option>
+          </select>
+
+          <button id="autoLoadBtn" class="btn btn-ghost focus-optional" type="button">Load Default File</button>
+          <button id="addRecordBtn" class="btn btn-primary focus-optional" type="button">+ Add Opportunity</button>
+          <button id="addColumnBtn" class="btn focus-optional" type="button">+ Add Column</button>
+          <button id="exportXlsxBtn" class="btn focus-optional" type="button">Export XLSX</button>
+          <button id="exportCsvBtn" class="btn focus-optional" type="button">Export CSV</button>
+          <button id="undoBtn" class="btn btn-icon focus-optional" type="button" title="Undo">↶</button>
+          <button id="redoBtn" class="btn btn-icon focus-optional" type="button" title="Redo">↷</button>
+          <button id="themeToggleBtn" class="btn btn-icon" type="button" title="Toggle theme">🌙</button>
+          <button
+            id="densityToggleBtn"
+            class="btn btn-icon density-toggle-btn"
+            type="button"
+            title="Switch to compact density"
+            aria-label="Switch to compact density"
+          >
+            ▦
+          </button>
+          <button
+            id="focusModeBtn"
+            class="btn btn-icon focus-mode-btn"
+            type="button"
+            title="Enable focus mode"
+            aria-label="Enable focus mode"
+          >
+            🎯
+          </button>
+          <button
+            id="presentationLockBtn"
+            class="btn btn-icon presentation-lock-btn"
+            type="button"
+            title="Enable presentation lock"
+            aria-label="Enable presentation lock"
+            aria-pressed="false"
+          >
+            🔓
+          </button>
+          <span id="presentationLockBadge" class="lock-status-badge hidden" aria-live="polite">🔒 Locked</span>
+          <button
+            id="pendingCreateRequestCount"
+            class="topbar-create-request-count hidden focus-optional"
+            type="button"
+            aria-live="polite"
+            aria-label="Open pending create requests"
+            title="Open pending create requests"
+          >
+            Create 0
+          </button>
+          <span id="topbarNotificationCount" class="topbar-notification-count hidden focus-optional">0</span>
+          <span id="sessionCountdown" class="inline-pill hidden focus-optional">30:00</span>
+          <div id="currentUserBadge" class="user-badge hidden"></div>
+          <button id="logoutBtn" class="btn btn-ghost hidden" type="button">Logout</button>
+          <button id="resetDataBtn" class="btn btn-danger focus-optional" type="button">Reset</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="page-nav-wrap">
+          <nav id="pageNav" class="page-nav" aria-label="Primary app navigation">
+            <button class="page-tab active" type="button" data-page-tab="overview">Overview</button>
+            <button class="page-tab" type="button" data-page-tab="workbench">Workbench</button>
+            <button class="page-tab" type="button" data-page-tab="insights">Insights</button>
+            <button class="page-tab" type="button" data-page-tab="workflow">Workflow</button>
+            <button class="page-tab" type="button" data-page-tab="security">Security</button>
+          </nav>
+        </div>
+
+        <section id="pageHero" class="card page-hero">
+          <div class="page-hero-main">
+            <p id="pageHeroEyebrow" class="page-hero-eyebrow">Opportunity Command Center</p>
+            <h2 id="pageHeroTitle">Overview</h2>
+            <p id="pageHeroDescription" class="muted">
+              Monitor pipeline health, value momentum, and win probability trends at a glance.
+            </p>
+          </div>
+
+          <div class="page-hero-meta">
+            <span class="inline-pill">Quick switch: Alt + 1..5 · Lock: Alt + L</span>
+            <span id="pageHeroContextChip" class="inline-pill">Ready</span>
+          </div>
+        </section>
+
+        <section id="onboarding" class="card onboarding app-page" data-page="overview">
+          <h2>Let’s bring your pipeline to life</h2>
+          <p>
+            Start by adding opportunities directly in the app, or import your
+            <strong>Business Opportunities.xlsx</strong> file anytime to enrich analytics, editable tracking, and
+            workflow views.
+          </p>
+          <div class="onboarding-actions">
+            <label for="fileInput" class="btn btn-primary">Import File</label>
+            <button id="loadDemoBtn" class="btn btn-secondary" type="button">Load Demo Data</button>
+          </div>
+        </section>
+
+        <section id="kpiGrid" class="kpi-grid app-page" data-page="overview">
+          <article class="kpi-card">
+            <h3>Total Opportunities</h3>
+            <p id="kpiTotalOpps">0</p>
+          </article>
+          <article class="kpi-card">
+            <h3>Total Pipeline Value</h3>
+            <p id="kpiPipelineValue">₹0</p>
+          </article>
+          <article class="kpi-card">
+            <h3>Weighted Pipeline</h3>
+            <p id="kpiWeightedValue">₹0</p>
+          </article>
+          <article class="kpi-card">
+            <h3>Avg Win Probability</h3>
+            <p id="kpiAvgProbability">0%</p>
+          </article>
+          <article class="kpi-card">
+            <h3>Win Rate</h3>
+            <p id="kpiWinRate">0%</p>
+          </article>
+          <article class="kpi-card">
+            <h3>Closing in 30 Days</h3>
+            <p id="kpiClosingSoon">0</p>
+          </article>
+        </section>
+
+        <section class="analytics-grid app-page" data-page="overview">
+          <article class="card chart-card">
+            <div class="section-header">
+              <h2>Stage Distribution</h2>
+            </div>
+            <canvas id="stageChart" aria-label="Stage distribution chart" role="img"></canvas>
+          </article>
+
+          <article class="card chart-card">
+            <div class="section-header">
+              <h2>Value by Owner</h2>
+            </div>
+            <canvas id="ownerChart" aria-label="Owner value chart" role="img"></canvas>
+          </article>
+
+          <article class="card chart-card">
+            <div class="section-header">
+              <h2>Monthly Pipeline Trend</h2>
+            </div>
+            <canvas id="trendChart" aria-label="Monthly trend chart" role="img"></canvas>
+          </article>
+
+          <article class="card chart-card">
+            <div class="section-header">
+              <h2>Probability Buckets</h2>
+            </div>
+            <canvas id="probabilityChart" aria-label="Probability buckets chart" role="img"></canvas>
+          </article>
+        </section>
+
+        <section class="card compare-section app-page" data-page="insights">
+          <div class="section-header">
+            <h2>Sheet Compare Mode</h2>
+            <div class="compare-controls" role="group" aria-label="Sheet comparison controls">
+              <label class="compare-control" for="compareLeftSheetSelect">
+                Sheet A
+                <select id="compareLeftSheetSelect" aria-label="Select first sheet for comparison" disabled>
+                  <option value="">Sheet A</option>
+                </select>
+              </label>
+
+              <label class="compare-control" for="compareRightSheetSelect">
+                Sheet B
+                <select id="compareRightSheetSelect" aria-label="Select second sheet for comparison" disabled>
+                  <option value="">Sheet B</option>
+                </select>
+              </label>
+
+              <button id="swapCompareSheetsBtn" class="btn btn-ghost" type="button" disabled>Swap</button>
+              <button id="exportCompareCsvBtn" class="btn" type="button" disabled>Export Compare CSV</button>
+              <button id="printCompareReportBtn" class="btn btn-secondary" type="button" disabled>
+                Print/PDF Report
+              </button>
+            </div>
+          </div>
+
+          <p id="compareHelperText" class="muted">Import a workbook with at least two sheets to compare side-by-side.</p>
+
+          <div class="compare-kpis">
+            <article class="kpi-card">
+              <h3>Opportunities Delta (A − B)</h3>
+              <p id="compareKpiOppsDelta">0</p>
+              <p id="compareKpiOppsValues" class="muted">A: 0 · B: 0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Pipeline Value Delta</h3>
+              <p id="compareKpiPipelineDelta">₹0</p>
+              <p id="compareKpiPipelineValues" class="muted">A: ₹0 · B: ₹0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Weighted Value Delta</h3>
+              <p id="compareKpiWeightedDelta">₹0</p>
+              <p id="compareKpiWeightedValues" class="muted">A: ₹0 · B: ₹0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Avg Probability Delta</h3>
+              <p id="compareKpiProbabilityDelta">0.0%</p>
+              <p id="compareKpiProbabilityValues" class="muted">A: 0.0% · B: 0.0%</p>
+            </article>
+          </div>
+
+          <div class="compare-chart-wrap">
+            <canvas id="sheetCompareChart" aria-label="Sheet comparison stage chart" role="img"></canvas>
+          </div>
+        </section>
+
+        <section id="adminSection" class="card hidden app-page" data-page="workflow">
+          <div class="section-header">
+            <h2>User Management (Super Admin)</h2>
+            <p class="muted">Create unlimited specialist/manager and technologist accounts.</p>
+          </div>
+
+          <form id="createUserForm" class="admin-user-form">
+            <input id="newUserName" type="text" placeholder="Full name" required />
+            <input id="newUserEmail" type="email" placeholder="Email" required />
+            <input id="newUserPassword" type="text" placeholder="Temporary password" required />
+            <select id="newUserRole" aria-label="New user role" required>
+              <option value="specialist/manager">Specialist/Manager</option>
+              <option value="technologist">Technologist</option>
+            </select>
+            <button class="btn btn-primary" type="submit">Create User</button>
+          </form>
+
+          <div class="table-wrap">
+            <table id="userTable">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="userTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="reviewSection" class="card hidden app-page" data-page="workflow">
+          <div class="section-header">
+            <h2>Specialist/Manager Review Queue</h2>
+            <p id="reviewQueueCount" class="muted">0 pending</p>
+          </div>
+
+          <div class="table-wrap">
+            <table id="reviewTable">
+              <thead>
+                <tr>
+                  <th>Opportunity</th>
+                  <th>Current Status</th>
+                  <th>Proposed Status</th>
+                  <th>Submitted By</th>
+                  <th>Submitted At</th>
+                  <th>Note</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="reviewTableBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="notificationsSection" class="card hidden app-page" data-page="workflow">
+          <div class="section-header">
+            <h2>Notifications</h2>
+            <button id="markAllReadBtn" class="btn btn-ghost" type="button">Mark All Read</button>
+          </div>
+          <ul id="notificationsList" class="notifications-list"></ul>
+        </section>
+
+        <section id="securitySection" class="card hidden app-page" data-page="security">
+          <div class="section-header">
+            <h2>Account Security</h2>
+            <p id="sessionStatusText" class="muted">Auto-logout after 30 minutes of inactivity.</p>
+          </div>
+
+          <form id="changePasswordForm" class="security-form">
+            <div class="form-field">
+              <label for="currentPasswordInput">Current Password</label>
+              <input id="currentPasswordInput" type="password" autocomplete="current-password" required />
+            </div>
+
+            <div class="form-field">
+              <label for="newPasswordInput">New Password</label>
+              <input id="newPasswordInput" type="password" autocomplete="new-password" minlength="8" required />
+            </div>
+
+            <div class="form-field">
+              <label for="confirmNewPasswordInput">Confirm New Password</label>
+              <input
+                id="confirmNewPasswordInput"
+                type="password"
+                autocomplete="new-password"
+                minlength="8"
+                required
+              />
+            </div>
+
+            <button class="btn btn-primary" type="submit">Update Password</button>
+          </form>
+
+          <div id="adminSecuritySettings" class="admin-security-settings hidden">
+            <h3>Session Security Settings (Super Admin)</h3>
+            <form id="sessionTimeoutForm" class="session-timeout-form">
+              <div class="form-field">
+                <label for="sessionTimeoutSelect">Auto-logout timeout</label>
+                <select id="sessionTimeoutSelect" aria-label="Session timeout duration" required>
+                  <option value="15">15 minutes</option>
+                  <option value="30" selected>30 minutes</option>
+                  <option value="60">60 minutes</option>
+                </select>
+              </div>
+
+              <button class="btn btn-secondary" type="submit">Save Timeout</button>
+            </form>
+            <p class="muted">This setting applies to all users in this browser profile.</p>
+          </div>
+
+          <p class="muted">Tip: use at least 8 characters with letters and numbers for stronger security.</p>
+        </section>
+
+        <section class="card column-analytics-section app-page" data-page="insights">
+          <div class="section-header">
+            <h2>Detailed Column Analytics</h2>
+            <div class="analytics-column-controls" role="group" aria-label="Column analytics controls">
+              <label class="analytics-control" for="analyticsColumnSelect">
+                Analytics View
+                <select id="analyticsColumnSelect" aria-label="Select column for detailed analytics">
+                  <option value="__ALL_COLUMNS__">All Columns Overview</option>
+                </select>
+              </label>
+
+              <button id="exportAnalyticsCsvBtn" class="btn" type="button" disabled>
+                Export Analytics CSV
+              </button>
+              <button id="printAnalyticsReportBtn" class="btn btn-secondary" type="button" disabled>
+                Print/PDF Analytics
+              </button>
+            </div>
+          </div>
+
+          <p id="analyticsHelperText" class="muted">
+            Select a column to drill into complete analytics details, or use All Columns Overview.
+          </p>
+
+          <div class="analytics-summary-kpis">
+            <article class="kpi-card">
+              <h3>Rows Scanned</h3>
+              <p id="analyticsTotalRows">0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Filled Values</h3>
+              <p id="analyticsFilledValues">0 (0.0%)</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Unique Values</h3>
+              <p id="analyticsUniqueValues">0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Detected Type</h3>
+              <p id="analyticsDetectedType">—</p>
+            </article>
+          </div>
+
+          <div class="analytics-detail-grid">
+            <div class="analytics-detail-chart-wrap">
+              <canvas id="analyticsDetailChart" aria-label="Detailed column analytics chart" role="img"></canvas>
+            </div>
+
+            <div class="analytics-breakdown-wrap">
+              <div class="table-wrap analytics-breakdown-table-wrap">
+                <table id="analyticsBreakdownTable">
+                  <thead>
+                    <tr>
+                      <th id="analyticsBreakdownLabelHeader">Value / Bucket</th>
+                      <th>Count</th>
+                      <th>Share</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analyticsBreakdownBody">
+                    <tr>
+                      <td colspan="4" class="empty-state">No breakdown data available.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card forecast-section app-page" data-page="insights">
+          <div class="section-header">
+            <h2>Forecast Studio</h2>
+            <div class="forecast-controls" role="group" aria-label="Forecast controls">
+              <label class="forecast-control" for="forecastScenarioSelect">
+                Scenario
+                <select id="forecastScenarioSelect" aria-label="Forecast scenario">
+                  <option value="conservative">Conservative</option>
+                  <option value="base" selected>Base</option>
+                  <option value="aggressive">Aggressive</option>
+                  <option value="custom">Custom</option>
+                </select>
+              </label>
+
+              <label class="forecast-control" for="forecastHorizonSelect">
+                Horizon
+                <select id="forecastHorizonSelect" aria-label="Forecast horizon">
+                  <option value="3">3 months</option>
+                  <option value="6" selected>6 months</option>
+                  <option value="12">12 months</option>
+                </select>
+              </label>
+
+              <label class="forecast-control" for="forecastBoostRange">
+                Probability Boost
+                <div class="forecast-range-wrap">
+                  <input
+                    id="forecastBoostRange"
+                    type="range"
+                    min="-30"
+                    max="30"
+                    step="1"
+                    value="0"
+                    aria-label="Probability boost percentage"
+                  />
+                  <span id="forecastBoostValue" class="badge">0%</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div class="forecast-kpis">
+            <article class="kpi-card">
+              <h3>Forecast (Weighted)</h3>
+              <p id="forecastWeightedValue">₹0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Best-Case Value</h3>
+              <p id="forecastBestCaseValue">₹0</p>
+            </article>
+            <article class="kpi-card">
+              <h3>Likely Closures (≥60%)</h3>
+              <p id="forecastLikelyDeals">0</p>
+            </article>
+          </div>
+
+          <div class="forecast-chart-wrap">
+            <canvas id="forecastChart" aria-label="Forecast chart" role="img"></canvas>
+          </div>
+        </section>
+
+        <section class="card table-section app-page" data-page="workbench">
+          <div class="section-header table-header">
+            <h2>Opportunity Explorer</h2>
+            <div class="table-tools">
+              <input id="searchInput" type="search" placeholder="Search companies, owners, notes..." />
+              <select id="stageFilter" aria-label="Filter by stage">
+                <option value="">All stages</option>
+              </select>
+              <select id="ownerFilter" aria-label="Filter by owner">
+                <option value="">All owners</option>
+              </select>
+              <select id="priorityFilter" aria-label="Filter by priority">
+                <option value="">All priorities</option>
+              </select>
+              <button id="clearFiltersBtn" class="btn btn-ghost" type="button">Clear Filters</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table id="opportunityTable">
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="table-footer">
+            <p id="tableCountLabel" class="muted">0 records</p>
+          </div>
+        </section>
+
+        <section id="kanbanSection" class="card app-page" data-page="workbench">
+          <div class="section-header">
+            <h2>Pipeline Board</h2>
+            <p class="muted">Drag cards between stages or use quick stage selectors.</p>
+          </div>
+          <div id="kanbanBoard" class="kanban-board"></div>
+        </section>
+      </main>
+    </div>
+
+    <div id="recordModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2 id="modalTitle">Add Opportunity</h2>
+          <button id="closeModalBtn" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <form id="recordForm">
+          <div id="formFields" class="form-grid"></div>
+          <div class="modal-actions">
+            <button id="cancelModalBtn" class="btn btn-ghost" type="button">Cancel</button>
+            <button id="saveRecordBtn" class="btn btn-primary" type="submit">Save</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="statusRequestModal" class="modal hidden" aria-hidden="true" role="dialog" aria-modal="true">
+      <div class="modal-panel">
+        <div class="modal-header">
+          <h2>Submit Status Update</h2>
+          <button id="closeStatusRequestModalBtn" class="btn btn-icon" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <form id="statusRequestForm">
+          <p id="statusRequestOpportunityLabel" class="muted"></p>
+
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="proposedStageSelect">Proposed Status/Stage</label>
+              <select id="proposedStageSelect" required></select>
+            </div>
+
+            <div class="form-field">
+              <label for="statusRequestNote">Review Note (optional)</label>
+              <textarea id="statusRequestNote" placeholder="Why this update should be approved..."></textarea>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button id="cancelStatusRequestBtn" class="btn btn-ghost" type="button">Cancel</button>
+            <button class="btn btn-primary" type="submit">Submit for Review</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="busyOverlay" class="busy-overlay hidden" aria-hidden="true">
+      <div class="busy-panel" role="status" aria-live="polite" aria-atomic="true">
+        <span class="busy-spinner" aria-hidden="true"></span>
+        <p id="busyMessage">Working...</p>
+      </div>
+    </div>
+
+    <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
